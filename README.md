@@ -26,7 +26,10 @@ Contrarian-first rotation with a small trend sleeve, rebalanced every 6 bars:
 - **Sizing & turnover control:** inverse-volatility sizing within each sleeve, a 24%
   per-symbol cap (inside the harness 25% limit), and a 2.5%-of-equity no-trade band
   so small target drifts do not churn fees. Buys are scaled to available cash because
-  sell proceeds cannot fund buys in the same reply.
+  sell proceeds cannot fund buys in the same reply; cash-starved targets are topped
+  up on the next bar once the sells settle, so rotations actually reach full size.
+- **Drawdown guard:** exposure scales to 70% past a 5% peak-to-trough drawdown and
+  to 45% past 9%, staying far inside the 25% guardrail.
 - **Deterministic:** no clock, no randomness, no network, no environment reads; the
   two grading executions produce identical action logs.
 

@@ -30,6 +30,10 @@ const SLIPPAGE_BPS = 300;
 
 const history = new Map<string, number[]>();
 let tradableBars = 0;
+let peakEquity = 0;
+// Targets whose buys were cash-starved at the rebalance bar (sell proceeds
+// cannot fund same-reply buys): topped up on the next bar once sells settle.
+let pendingTargets: Map<string, number> | null = null;
 
 function logRet(closes: number[], lookback: number): number {
   const n = closes.length;
@@ -101,12 +105,25 @@ await runBars({
     if (state.warmingUp) return [];
 
     const barIndex = tradableBars++;
-    if (barIndex % REBALANCE_EVERY !== 0) return [];
-
-    const symbols = state.hello.symbols.map((s) => s.symbol);
-    const targets = targetWeights(symbols);
     const equity = Number(state.equity);
     if (!(equity > 0)) return [];
+    peakEquity = Math.max(peakEquity, equity);
+
+    const symbols = state.hello.symbols.map((s) => s.symbol);
+    let targets: Map<string, number>;
+    if (barIndex % REBALANCE_EVERY === 0) {
+      targets = targetWeights(symbols);
+      // Drawdown guard: scale exposure down well before the 25% limit.
+      const drawdown = 1 - equity / peakEquity;
+      const scale = drawdown > 0.09 ? 0.45 : drawdown > 0.05 ? 0.7 : 1;
+      if (scale < 1) for (const [symbol, weight] of targets) targets.set(symbol, weight * scale);
+      pendingTargets = targets;
+    } else if (pendingTargets !== null) {
+      targets = pendingTargets;
+      pendingTargets = null;
+    } else {
+      return [];
+    }
     const minNotional = Number(BigInt(state.hello.fees.min_notional_quote_units));
 
     const orders: OrderInput[] = [];
